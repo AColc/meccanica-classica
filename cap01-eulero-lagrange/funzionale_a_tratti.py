@@ -102,6 +102,18 @@ plt.legend()
 plt.show()
 
 
+def riquadro_piste(profondita):
+    """Limiti degli assi (m) e altezza della figura (pollici) per disegnare le piste
+    da A a B: la scala si adatta a D, H e alle profondità da mostrare (m)."""
+    p_min, p_max = min(0.0, np.min(profondita)), max(H, np.max(profondita))
+    margine = 0.06 * max(D, p_max - p_min)
+    xlim = (-margine, D + margine)
+    ylim = (p_max + margine, p_min - margine)       # asse y verso il basso
+    rapporto = (ylim[0] - ylim[1]) / (xlim[1] - xlim[0])
+    altezza_figura = float(np.clip(6.5 * rapporto + 1.8, 3.5, 8.0))
+    return xlim, ylim, altezza_figura
+
+
 # %% ==========================================================================
 # ANIMAZIONE 1 – LA CICLOIDE CHE EMERGE
 # =============================================================================
@@ -116,25 +128,27 @@ passi_ricerca = [y_iniziali]                       # le piste provate, una per p
 minimize(tempo_di_discesa, y_iniziali, callback=lambda yk: passi_ricerca.append(yk.copy()))
 x_nodi = np.linspace(0, D, K + 1)
 
-fig, ax = plt.subplots(figsize=(9, 4.8))
+# la scala comprende la cicloide e tutte le piste provate durante la ricerca
+xlim, ylim, altezza_figura = riquadro_piste(np.concatenate([a * (1 - np.cos(theta))] + passi_ricerca))
+fig, ax = plt.subplots(figsize=(10, altezza_figura), layout='constrained')
 ax.plot(a * (theta - np.sin(theta)), a * (1 - np.cos(theta)), '--', color='orange', lw=2, label='cicloide')
 linea, = ax.plot([], [], 'o-', ms=3, lw=1.5, color='tab:blue', label=f'pista a {K} tratti')
-scritta = ax.text(0.02, 0.04, '', transform=ax.transAxes, fontsize=11)
-ax.set_xlim(-0.05, 2.1)
-ax.set_ylim(1.0, -0.05)                            # asse y verso il basso
+ax.set_xlim(*xlim)
+ax.set_ylim(*ylim)
 ax.set_aspect('equal')
 ax.set_xlabel('x [m]')
 ax.set_ylabel('profondità y [m]')
-ax.set_title('La ricerca del minimo: dalla rampa alla pista più veloce')
+fig.suptitle('La ricerca del minimo: dalla rampa alla pista più veloce')
 ax.grid(True, linestyle='--', alpha=0.7)
-ax.legend(loc='upper right')
+ax.legend(loc='upper left', bbox_to_anchor=(1.02, 1), borderaxespad=0)   # legenda fuori dal grafico
 
 
 def aggiorna(n):
     y = np.concatenate(([0.0], passi_ricerca[n], [H]))
     linea.set_data(x_nodi, y)
-    scritta.set_text(f'passo {n} della ricerca: tempo di discesa {tempo_di_discesa(passi_ricerca[n]):.4f} s')
-    return linea, scritta
+    ax.set_title(f'passo {n} della ricerca: tempo di discesa {tempo_di_discesa(passi_ricerca[n]):.4f} s',
+                 fontsize=11)
+    return linea,
 
 
 animazione = FuncAnimation(fig, aggiorna, frames=len(passi_ricerca), interval=150)
@@ -184,32 +198,34 @@ for nome, xn, yn, colore in concorrenti:
     arrivi[nome] = np.sum(2 * lunghezze / (v[:-1] + v[1:]))
 arrivi['cicloide'] = t_cicloide
 
-fig, ax = plt.subplots(figsize=(9, 5))
+# la scala comprende tutte le piste e la cicloide
+xlim, ylim, altezza_figura = riquadro_piste(np.concatenate([a * (1 - np.cos(theta)), piste[2], piste[8]]))
+fig, ax = plt.subplots(figsize=(10, altezza_figura), layout='constrained')
 punti = {}
 for nome, xn, yn, colore in concorrenti:
     ax.plot(xn, yn, '-', color=colore, lw=1.2, alpha=0.6)
     punti[nome], = ax.plot([], [], 'o', ms=11, color=colore, label=f'{nome}: arrivo dopo {arrivi[nome]:.3f} s')
 ax.plot(a * (theta - np.sin(theta)), a * (1 - np.cos(theta)), '-', color='orange', lw=1.5, alpha=0.7)
 punti['cicloide'], = ax.plot([], [], 'o', ms=11, color='orange', label=f'cicloide: arrivo dopo {t_cicloide:.3f} s')
-orologio = ax.text(0.03, 0.06, '', transform=ax.transAxes, fontsize=13)
-ax.set_xlim(-0.05, 2.1)
-ax.set_ylim(1.0, -0.08)
+ax.set_xlim(*xlim)
+ax.set_ylim(*ylim)
 ax.set_aspect('equal')
 ax.set_xlabel('x [m]')
 ax.set_ylabel('profondità y [m]')
-ax.set_title('La gara delle piste (rallentatore 5 volte)')
-ax.legend(loc='upper right', fontsize=9)
-istanti = np.arange(0, 1.45, 0.01)                 # un fotogramma ogni centesimo di secondo
+fig.suptitle('La gara delle piste (rallentatore 5 volte)')
+ax.legend(loc='upper left', bbox_to_anchor=(1.02, 1), borderaxespad=0, fontsize=9)   # legenda fuori dal grafico
+# un fotogramma ogni centesimo di secondo, finché arriva anche l'ultimo blocco
+istanti = np.arange(0, 1.1 * max(arrivi.values()) + 0.1, 0.01)
 
 
 def aggiorna(n):
     t = istanti[n]
     for nome, xn, yn, colore in concorrenti:
-        punti[nome].set_data([posizione_su_pista(xn, yn, t)[0]], [posizione_su_pista(xn, yn, t)[1]])
+        punti[nome].set_data(*[[c] for c in posizione_su_pista(xn, yn, t)])
     xc, yc = posizione_su_cicloide(t)
     punti['cicloide'].set_data([xc], [yc])
-    orologio.set_text(f't = {t:.2f} s')
-    return list(punti.values()) + [orologio]
+    ax.set_title(f't = {t:.2f} s', fontsize=13)    # l'orologio della gara
+    return list(punti.values())
 
 
 animazione = FuncAnimation(fig, aggiorna, frames=len(istanti), interval=50)   # 50 ms per 0,01 s: 5 volte più lento
@@ -255,14 +271,14 @@ def forza(x):
     return -m * g + 0 * x             # peso (N); "+ 0*x" restituisce un array come x
 
 
-print("\nPalla lanciata: errore massimo nei nodi rispetto alla parabola esatta")
+print("\nPalla lanciata: differenza massima, nei nodi, tra le posizioni trovate e la parabola esatta")
 for K in (2, 4, 8, 16):
     dt = tau / K
     risultato = minimize(azione, np.zeros(K - 1), jac=derivate_azione, tol=1e-8)
     t = np.linspace(0, tau, K + 1)
     x = np.concatenate(([x_ini], risultato.x, [x_fin]))
-    errore = np.max(np.abs(x - 0.5 * g * t * (tau - t)))
-    print(f"  K = {K:2d}: errore = {errore:.1e} m, azione a tratti = {risultato.fun:.4f} J·s")
+    differenza = np.max(np.abs(x - 0.5 * g * t * (tau - t)))
+    print(f"  K = {K:2d}: differenza massima = {differenza:.1e} m, azione a tratti = {risultato.fun:.4f} J·s")
 
 # ----- Secondo caso: il carrello attaccato alla molla (paragrafo sui limiti del modello)
 m = 0.50      # massa del carrello (kg)
@@ -287,16 +303,16 @@ def moto_esatto(t):
 
 # Intervallo più breve di mezzo periodo: il moto vero è un minimo dell'azione
 tau = 0.25
-print(f"tau = {tau} s: errore massimo nei nodi del minimo trovato")
-errori = {}
+print(f"tau = {tau} s: differenza massima, nei nodi, tra il minimo trovato e il moto vero")
+differenze = {}
 for K in (5, 10, 20, 40, 80, 160):
     dt = tau / K
     x_iniziali = np.linspace(x_ini, x_fin, K + 1)[1:-1]   # punto di partenza: moto uniforme
     risultato = minimize(azione, x_iniziali, jac=derivate_azione, tol=1e-8)
     t = np.linspace(0, tau, K + 1)
     x = np.concatenate(([x_ini], risultato.x, [x_fin]))
-    errori[K] = np.max(np.abs(x - moto_esatto(t)))
-    print(f"  K = {K:3d}: errore = {errori[K]:.2e} m")
+    differenze[K] = np.max(np.abs(x - moto_esatto(t)))
+    print(f"  K = {K:3d}: differenza massima = {differenze[K]:.2e} m")
 
 # Intervallo più lungo di mezzo periodo: il minimo non c'è, il punto stazionario sì
 tau = 0.75
@@ -312,25 +328,26 @@ stazionario = root(derivate_azione, x_iniziali)
 t = np.linspace(0, tau, K + 1)
 x = np.concatenate(([x_ini], stazionario.x, [x_fin]))
 print("Ricerca del punto stazionario (derivate parziali nulle):")
-print(f"  riuscita: {stazionario.success}, errore massimo rispetto al moto esatto: "
+print(f"  riuscita: {stazionario.success}, differenza massima dal moto vero: "
       f"{np.max(np.abs(x - moto_esatto(t))):.1e} m")
 
-# Grafici: moto stazionario a confronto con quello esatto, errore in funzione di K
+# Grafici: il punto stazionario a confronto con il moto vero; come diminuisce, al
+# crescere di K, la differenza massima tra le posizioni trovate e il moto vero
 t_fine = np.linspace(0, tau, 400)
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.2))
-ax1.plot(t_fine, 100 * moto_esatto(t_fine), color='orange', lw=3, label='moto esatto')
+ax1.plot(t_fine, 100 * moto_esatto(t_fine), color='orange', lw=3, label='moto vero')
 ax1.plot(t, 100 * x, 'o', ms=4, color='black', label=f'punto stazionario, K = {K}')
 ax1.set_xlabel('t [s]')
 ax1.set_ylabel('x [cm]')
 ax1.set_title(f'Carrello, tau = {tau} s')
 ax1.grid(True, linestyle='--', alpha=0.7)
 ax1.legend()
-Ks = np.array(list(errori.keys()))
-ax2.loglog(Ks, list(errori.values()), 'o-', label='errore massimo (tau = 0,25 s)')
-ax2.loglog(Ks, errori[5] * (5 / Ks)**2, '--', color='gray', label='proporzionale a 1/K²')
+Ks = np.array(list(differenze.keys()))
+ax2.loglog(Ks, list(differenze.values()), 'o-', label='tau = 0.25 s: minimo dell\'azione')
+ax2.loglog(Ks, differenze[5] * (5 / Ks)**2, '--', color='gray', label='proporzionale a 1/K²')
 ax2.set_xlabel('numero di passi K')
-ax2.set_ylabel('errore [m]')
-ax2.set_title('Come diminuisce l\'errore')
+ax2.set_ylabel('differenza massima dal moto vero [m]')
+ax2.set_title('Carrello: posizioni trovate e moto vero')
 ax2.grid(True, which='both', linestyle='--', alpha=0.5)
 ax2.legend()
 plt.tight_layout()

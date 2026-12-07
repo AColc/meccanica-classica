@@ -231,7 +231,8 @@ if SISTEMA == 'perlina':
     ax1.set_title('La perlina sull\'anello (rallentatore 10 volte)')
 
     ax2.set_xlim(0, durata)
-    ax2.set_ylim(-180, 180)
+    limite = max(180, 1.05 * np.degrees(np.max(np.abs(th))))   # la scala segue l'angolo massimo raggiunto
+    ax2.set_ylim(-limite, limite)
     ax2.set_xlabel('t [s]')
     ax2.set_ylabel('theta [gradi]')
     ax2.grid(True, linestyle='--', alpha=0.7)
@@ -272,8 +273,9 @@ elif SISTEMA == 'cuneo':
     tf, Xf, sf = tempi[::ogni], q[::ogni, 0], q[::ogni, 1]
 
     fig, ax = plt.subplots(figsize=(9, 4))
-    ax.set_xlim(-0.35, 0.75)
-    ax.set_ylim(-0.03, altezza + 0.08)
+    # la scala comprende il cuneo in tutte le sue posizioni; sopra resta lo spazio per la scritta
+    ax.set_xlim(min(Xf.min(), 0) - 0.1, max(Xf.max(), 0) + base + 0.1)
+    ax.set_ylim(-0.03, 1.2 * altezza + 0.08)
     ax.set_aspect('equal')
     ax.axhline(0, color='black', lw=1.5)           # pavimento
     cuneo, = ax.fill([], [], color='lightsteelblue', ec='black')
